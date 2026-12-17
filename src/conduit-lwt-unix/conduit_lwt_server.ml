@@ -27,6 +27,11 @@ let listen ?(backlog = 128) sa =
       Lwt_unix.set_close_on_exec fd;
       fd)
 
+let handshake ?(handshake_timeout = 30) fd f =
+  Lwt.catch
+    (fun () -> Lwt_unix.with_timeout (float_of_int handshake_timeout) f)
+    (fun exn -> Lwt_unix.close fd >>= fun () -> Lwt.reraise exn)
+
 (* Closing a TLS connection flushes the output and ends the TLS session. This
    needs a limit, as the peer may never read. *)
 let close_timeout = 30.

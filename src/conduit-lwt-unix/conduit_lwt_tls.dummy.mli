@@ -49,6 +49,7 @@ module Server : sig
     keyfile:string ->
     ?stop:unit Lwt.t ->
     ?timeout:int ->
+    ?handshake_timeout:int ->
     Lwt_unix.sockaddr ->
     (Lwt_unix.sockaddr ->
     Lwt_unix.file_descr ->
@@ -61,6 +62,7 @@ module Server : sig
     ?backlog:int ->
     ?stop:unit Lwt.t ->
     ?timeout:int ->
+    ?handshake_timeout:int ->
     'config ->
     Lwt_unix.sockaddr ->
     (Lwt_unix.sockaddr ->

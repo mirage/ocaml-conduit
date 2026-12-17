@@ -14,6 +14,9 @@
 * conduit-lwt-unix: with OpenSSL, a TLS server sends its close_notify without
   waiting for the client's, as with ocaml-tls, nginx and Go. It needs
   lwt_ssl 1.2.0 or later (#441 @balat)
+* conduit-lwt-unix: limit the duration of the TLS handshake on the server, with
+  the new argument `?handshake_timeout` of `Conduit_lwt_unix.serve`, 30 seconds
+  by default, and the new `Conduit_lwt_server.handshake` (#441 @balat)
 
 ## v8.0.0 (2025-02-17)
 

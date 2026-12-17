@@ -3,6 +3,16 @@ val set_max_active : int -> unit
 val listen : ?backlog:int -> Unix.sockaddr -> Lwt_unix.file_descr Lwt.t
 val with_socket : Unix.sockaddr -> (Lwt_unix.file_descr -> 'a Lwt.t) -> 'a Lwt.t
 
+val handshake :
+  ?handshake_timeout:int ->
+  Lwt_unix.file_descr ->
+  (unit -> 'a Lwt.t) ->
+  'a Lwt.t
+(** [handshake ?handshake_timeout fd f] runs the TLS handshake [f] on the
+    accepted connection [fd]. If [f] fails, or takes more than
+    [handshake_timeout] seconds (30 by default), [fd] is closed and the promise
+    is rejected, with {!Lwt_unix.Timeout} in the second case. *)
+
 val process_accept :
   ?timeout:int ->
   (Lwt_unix.file_descr -> 'a Lwt_io.channel -> 'b Lwt_io.channel -> unit Lwt.t) ->

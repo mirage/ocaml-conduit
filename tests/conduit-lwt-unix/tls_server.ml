@@ -60,13 +60,13 @@ let rec write_forever oc =
 
 (* [client accepted] runs against a server with the callback [handler].
    [accepted] is the descriptor of the server once [handler] is called. *)
-let with_server ?timeout mode handler client =
+let with_server ?timeout ?handshake_timeout mode handler client =
   let stop, do_stop = Lwt.wait () in
   let accepted, set_accepted = Lwt.wait () in
   Conduit_lwt_unix.init ~src:"127.0.0.1" () >>= fun ctx ->
   let server =
-    Conduit_lwt_unix.serve ?timeout ~stop ~on_exn:ignore ~ctx ~mode
-      (fun flow ic oc ->
+    Conduit_lwt_unix.serve ?timeout ?handshake_timeout ~stop ~on_exn:ignore ~ctx
+      ~mode (fun flow ic oc ->
         Lwt.wakeup_later set_accepted (server_fd flow);
         handler ic oc)
   in
@@ -173,8 +173,32 @@ let slow_reader mode port =
       if n = size then Lwt.return_unit
       else Printf.ksprintf Lwt.fail_with "received %d bytes of %d" n size)
 
+(* The client connects and sends nothing: the server closes the connection. *)
+let no_handshake mode port =
+  with_server ~handshake_timeout:1 mode
+    (fun _ic _oc -> Lwt.return_unit)
+    (fun _accepted ->
+      connect port >>= fun fd ->
+      Lwt_unix.with_timeout 10. (fun () ->
+          Lwt_unix.read fd (Bytes.create 1) 0 1)
+      >>= fun n ->
+      Lwt_unix.close fd >>= fun () ->
+      if n = 0 then Lwt.return_unit else Lwt.fail_with "unexpected data")
+
+(* [handshake_timeout] does not apply once the handshake is done. *)
+let slow_answer mode port =
+  with_server ~handshake_timeout:1 mode
+    (fun _ic oc -> Lwt_unix.sleep 1.5 >>= fun () -> Lwt_io.write oc "foo")
+    (fun _accepted ->
+      connect_tls port >>= fun sock ->
+      Lwt_ssl.read sock (Bytes.create 3) 0 3 >>= fun n ->
+      Lwt_ssl.close sock >>= fun () ->
+      if n = 3 then Lwt.return_unit else Lwt.fail_with "no answer")
+
 let tests =
   [
+    ("no handshake", no_handshake);
+    ("slow answer", slow_answer);
     ("blocked close", blocked_close);
     ("unread answer", unread_answer);
     ("slow reader", slow_reader);

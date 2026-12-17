@@ -133,15 +133,13 @@ module Server = struct
     fd
 
   let init ?(ctx = default_ctx) ?backlog ?password ~certfile ~keyfile ?stop
-      ?timeout sa cb =
+      ?timeout ?handshake_timeout sa cb =
     sa
     |> listen ~ctx ?backlog ?password ~certfile ~keyfile
     >>= Conduit_lwt_server.init ?stop (fun (fd, addr) ->
-            Lwt.try_bind
-              (fun () -> Lwt_ssl.ssl_accept fd ctx)
-              (fun sock ->
-                Lwt.return (chans_of_fd ~shutdown:send_close_notify sock))
-              (fun exn -> Lwt_unix.close fd >>= fun () -> Lwt.reraise exn)
+            Conduit_lwt_server.handshake ?handshake_timeout fd (fun () ->
+                Lwt_ssl.ssl_accept fd ctx
+                >|= chans_of_fd ~shutdown:send_close_notify)
             >>= Conduit_lwt_server.process_accept ?timeout (cb addr))
 end
 

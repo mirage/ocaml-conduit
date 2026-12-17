@@ -187,29 +187,38 @@ val connect : ctx:ctx -> client -> (flow * ic * oc) io
 val serve :
   ?backlog:int ->
   ?timeout:int ->
+  ?handshake_timeout:int ->
   ?stop:unit io ->
   on_exn:(exn -> unit) ->
   ctx:ctx ->
   mode:server ->
   (flow -> ic -> oc -> unit io) ->
   unit io
-(** [serve ?backlog ?timeout ?stop ~on_exn ~ctx ~mode fn] establishes a
-    listening connection of type [mode], using the [ctx] context. The [stop]
-    thread will terminate the server if it ever becomes determined. Every
-    connection will be served in a new lightweight thread that is invoked via
-    the [fn] callback. The [fn] callback is passed the {!flow} representing the
-    client connection and the associated input {!ic} and output {!oc} channels.
-    If the callback raises an exception, it is passed to [on_exn].
+(** [serve ?backlog ?timeout ?handshake_timeout ?stop ~on_exn ~ctx ~mode fn]
+    establishes a listening connection of type [mode], using the [ctx] context.
+    The [stop] thread will terminate the server if it ever becomes determined.
+    Every connection will be served in a new lightweight thread that is invoked
+    via the [fn] callback. The [fn] callback is passed the {!flow} representing
+    the client connection and the associated input {!ic} and output {!oc}
+    channels. If the callback raises an exception, it is passed to [on_exn].
 
-    With TLS, after [fn], the server reads what the client still sends, until
-    the client closes its side or sends nothing for 5 seconds, and the client
-    has at most 30 seconds in all to receive the end of the output: [fn] should
-    flush [oc] if a slower client must get everything. *)
+    [fn] is cancelled if it takes more than [timeout] seconds, and the
+    connection is closed: [on_exn] then receives [Lwt.Canceled]. There is no
+    limit by default.
+
+    With TLS, the handshake comes before [fn] and has its own limit,
+    [handshake_timeout] seconds (30 by default, and it must be positive). If it
+    fails or takes longer, the connection is closed, and this is logged but not
+    passed to [on_exn]. After [fn], the server reads what the client still
+    sends, until the client closes its side or sends nothing for 5 seconds, and
+    the client has at most 30 seconds in all to receive the end of the output:
+    [fn] should flush [oc] if a slower client must get everything. *)
 
 val set_max_active : int -> unit
 (** [set_max_active nconn] sets the maximum number of active connections
     accepted. When the limit is hit accept blocks until another server
-    connection is closed. *)
+    connection is closed. The limit is shared by all the servers of the process,
+    and includes the connections still in their TLS handshake. *)
 
 type endp =
   [ Conduit.endp

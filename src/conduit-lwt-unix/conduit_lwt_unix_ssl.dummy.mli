@@ -54,6 +54,7 @@ module Server : sig
     keyfile:string ->
     ?stop:unit Lwt.t ->
     ?timeout:int ->
+    ?handshake_timeout:int ->
     Lwt_unix.sockaddr ->
     (Lwt_unix.sockaddr ->
     Lwt_unix.file_descr ->

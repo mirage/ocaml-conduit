@@ -72,24 +72,24 @@ let server_channels t =
   (ic, oc)
 
 module Server = struct
-  let init' ?backlog ?stop ?timeout tls sa callback =
+  let init' ?backlog ?stop ?timeout ?handshake_timeout tls sa callback =
     sa
     |> Conduit_lwt_server.listen ?backlog
     >>= Conduit_lwt_server.init ?stop (fun (fd, addr) ->
-            Lwt.try_bind
-              (fun () -> Tls_lwt.Unix.server_of_fd tls fd)
-              (fun t ->
+            Conduit_lwt_server.handshake ?handshake_timeout fd (fun () ->
+                Tls_lwt.Unix.server_of_fd tls fd >|= fun t ->
                 let ic, oc = server_channels t in
-                Lwt.return (fd, ic, oc))
-              (fun exn -> Lwt_unix.close fd >>= fun () -> Lwt.reraise exn)
+                (fd, ic, oc))
             >>= Conduit_lwt_server.process_accept ?timeout (callback addr))
 
-  let init ?backlog ~certfile ~keyfile ?stop ?timeout sa callback =
+  let init ?backlog ~certfile ~keyfile ?stop ?timeout ?handshake_timeout sa
+      callback =
     X509_lwt.private_of_pems ~cert:certfile ~priv_key:keyfile
     >>= fun certificate ->
     match Tls.Config.server ~certificates:(`Single certificate) () with
     | Error (`Msg msg) -> failwith ("tls configuration problem: " ^ msg)
-    | Ok config -> init' ?backlog ?stop ?timeout config sa callback
+    | Ok config ->
+        init' ?backlog ?stop ?timeout ?handshake_timeout config sa callback
 end
 
 let available = true

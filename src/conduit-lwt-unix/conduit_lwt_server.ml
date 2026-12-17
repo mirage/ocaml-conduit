@@ -27,6 +27,11 @@ let listen ?(backlog = 128) sa =
       Lwt_unix.set_close_on_exec fd;
       fd)
 
+let handshake ?(handshake_timeout = 30) fd f =
+  Lwt.catch
+    (fun () -> Lwt_unix.with_timeout (float_of_int handshake_timeout) f)
+    (fun exn -> Lwt_unix.close fd >>= fun () -> Lwt.reraise exn)
+
 (* Closing a TLS connection flushes the output, then may wait for the
    close_notify of the peer. This wait is useful: closing a socket that has
    unread input can destroy the output that the peer has not received yet. But

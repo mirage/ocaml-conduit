@@ -187,24 +187,36 @@ val connect : ctx:ctx -> client -> (flow * ic * oc) io
 val serve :
   ?backlog:int ->
   ?timeout:int ->
+  ?handshake_timeout:int ->
   ?stop:unit io ->
   on_exn:(exn -> unit) ->
   ctx:ctx ->
   mode:server ->
   (flow -> ic -> oc -> unit io) ->
   unit io
-(** [serve ?backlog ?timeout ?stop ~on_exn ~ctx ~mode fn] establishes a
-    listening connection of type [mode], using the [ctx] context. The [stop]
-    thread will terminate the server if it ever becomes determined. Every
-    connection will be served in a new lightweight thread that is invoked via
-    the [fn] callback. The [fn] callback is passed the {!flow} representing the
-    client connection and the associated input {!ic} and output {!oc} channels.
-    If the callback raises an exception, it is passed to [on_exn]. *)
+(** [serve ?backlog ?timeout ?handshake_timeout ?stop ~on_exn ~ctx ~mode fn]
+    establishes a listening connection of type [mode], using the [ctx] context.
+    The [stop] thread will terminate the server if it ever becomes determined.
+    Every connection will be served in a new lightweight thread that is invoked
+    via the [fn] callback. The [fn] callback is passed the {!flow} representing
+    the client connection and the associated input {!ic} and output {!oc}
+    channels. If the callback raises an exception, it is passed to [on_exn].
+
+    [fn] is cancelled if it takes more than [timeout] seconds, and the
+    connection is closed. There is no limit by default.
+
+    With TLS, the handshake comes before [fn] and has its own limit,
+    [handshake_timeout] seconds (30 by default; it cannot be removed, but it can
+    be large). If it fails or takes longer, the connection is closed, and this
+    is logged but not passed to [on_exn]. After [fn], the client has 30 seconds
+    to receive the end of the output and to end the TLS session: [fn] should
+    flush [oc] if a slower client must get everything. *)
 
 val set_max_active : int -> unit
 (** [set_max_active nconn] sets the maximum number of active connections
     accepted. When the limit is hit accept blocks until another server
-    connection is closed. *)
+    connection is closed. The limit is shared by all the servers of the process,
+    and includes the connections still in their TLS handshake. *)
 
 type endp =
   [ Conduit.endp

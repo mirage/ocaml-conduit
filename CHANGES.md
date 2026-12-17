@@ -4,6 +4,9 @@
   closing a connection with OpenSSL: it closes the socket after 30 seconds,
   with both backends. `Conduit_lwt_server.process_accept` now takes the file
   descriptor of the connection, so that it can close it (@balat)
+* conduit-lwt-unix: limit the duration of the TLS handshake on the server, with
+  the new argument `?handshake_timeout` of `Conduit_lwt_unix.serve`, 30 seconds
+  by default, and the new `Conduit_lwt_server.handshake` (@balat)
 
 ## v8.0.0 (2025-02-17)
 

@@ -27,14 +27,26 @@ let listen ?(backlog = 128) sa =
       Lwt_unix.set_close_on_exec fd;
       fd)
 
-let process_accept ?timeout callback (sa, ic, oc) =
-  let c = callback sa ic oc in
+(* Closing a TLS connection flushes the output, then may wait for the
+   close_notify of the peer. This wait is useful: closing a socket that has
+   unread input can destroy the output that the peer has not received yet. But
+   it needs a limit, as the peer may never read nor answer. *)
+let close_timeout = 30.
+
+let close_tls fd channels =
+  Lwt.pick [ close channels; Lwt_unix.sleep close_timeout ] >>= fun () ->
+  match Lwt_unix.state fd with
+  | Lwt_unix.Closed -> Lwt.return_unit
+  | Lwt_unix.Opened | Lwt_unix.Aborted _ -> Lwt_unix.close fd
+
+let process_accept ?timeout callback (fd, ic, oc) =
+  let c = callback fd ic oc in
   let events =
     match timeout with
     | None -> [ c ]
     | Some t -> [ c; Lwt_unix.sleep (float_of_int t) ]
   in
-  Lwt.finalize (fun () -> Lwt.pick events) (fun () -> close (ic, oc))
+  Lwt.finalize (fun () -> Lwt.pick events) (fun () -> close_tls fd (ic, oc))
 
 (* File descriptors are a global resource so this has to be a global limit too *)
 let maxactive = ref None

@@ -22,8 +22,13 @@ let teardown_connection r w =
 
    Additionally, [Writer.pipe] will not close the writer if the pipe is closed, so in
    order to avoid leaking file descriptors, we allow the pipe 30 seconds to flush before
-   closing the writer. *)
+   closing the writer.
+
+   When the peer closes the connection, the writes fail: this must not raise to the
+   monitor of the caller, which would end the program. The caller still sees the end of
+   the connection on its reader. *)
 let reader_writer_pipes r w =
+  Writer.set_raise_when_consumer_leaves w false;
   let reader_pipe_r, reader_pipe_w = Pipe.create () in
   let writer_pipe = Writer.pipe w in
   upon (Reader.transfer r reader_pipe_w) (fun () ->

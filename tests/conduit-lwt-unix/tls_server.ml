@@ -82,6 +82,19 @@ let with_server ?timeout mode handler client =
       Lwt.wakeup_later do_stop ();
       server)
 
+(* The client reads the answer, then neither answers the close_notify nor closes
+   its side: the server does not wait for it, beyond the 5 seconds given to the
+   input. *)
+let silent_after_answer mode port =
+  with_server mode
+    (fun _ic oc -> Lwt_io.write oc "foo")
+    (fun accepted ->
+      connect_tls port >>= fun sock ->
+      Lwt_ssl.read sock (Bytes.create 3) 0 3 >>= fun _ ->
+      accepted >>= fun fd ->
+      Lwt_unix.with_timeout 10. (fun () -> wait_closed fd) >>= fun () ->
+      Lwt_ssl.close sock)
+
 (* The handler returns while a write that the client never reads is still
    blocked: the server closes the connection after 30 seconds. *)
 let blocked_close mode port =
@@ -131,6 +144,9 @@ let unread_input =
   late_reader (fun sock ->
       Lwt_ssl.write sock (Bytes.of_string "hello") 0 5 >|= fun (_ : int) -> ())
 
+let client_closes_first =
+  late_reader (fun sock -> Lwt_ssl.close_notify sock >|= fun (_ : bool) -> ())
+
 (* The client writes and closes before the server reads. With TLS 1.3, the
    client has then not read the session tickets of the server: if it closed its
    socket at once, the end of the data would be lost. *)
@@ -163,6 +179,8 @@ let tests =
     ("unread answer", unread_answer);
     ("slow reader", slow_reader);
     ("unread input", unread_input);
+    ("client closes first", client_closes_first);
+    ("silent after the answer", silent_after_answer);
   ]
 
 let backends =

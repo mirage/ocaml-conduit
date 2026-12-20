@@ -11,6 +11,9 @@
   with ocaml-tls when the client had sent something that the server did not
   read. With ocaml-tls, closing the output channel no longer closes the socket,
   and can fail (#441 @balat)
+* conduit-lwt-unix: with OpenSSL, a TLS server sends its close_notify without
+  waiting for the client's, as with ocaml-tls, nginx and Go. It needs
+  lwt_ssl 1.2.0 or later (#441 @balat)
 
 ## v8.0.0 (2025-02-17)
 

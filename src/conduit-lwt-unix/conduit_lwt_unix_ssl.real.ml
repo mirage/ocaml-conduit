@@ -20,11 +20,10 @@ open Lwt.Infix
 
 let () = Ssl.init ()
 
-let chans_of_fd sock =
+(* Closing the output channel ends the TLS session with [shutdown]. *)
+let chans_of_fd ~shutdown sock =
   let is_open = ref true in
-  let shutdown () =
-    if !is_open then Lwt_ssl.ssl_shutdown sock else Lwt.return_unit
-  in
+  let shutdown () = if !is_open then shutdown sock else Lwt.return_unit in
   let close () =
     is_open := false;
     Lwt_ssl.close sock
@@ -109,10 +108,19 @@ module Client = struct
           | None, None -> ()
         in
         with_socket (fun ssl -> maybe_verify ssl to_verify) >>= fun sock ->
-        Lwt.return (chans_of_fd sock))
+        (* A client waits for the close_notify of the server: closing its socket
+           with unread input, such as the TLS 1.3 session tickets, would reset
+           the connection, which can lose the end of the data. *)
+        Lwt.return (chans_of_fd ~shutdown:Lwt_ssl.ssl_shutdown sock))
 end
 
 module Server = struct
+  (* A server sends its close_notify and does not wait for the one of the
+     client, as nginx and Go do. [Conduit_lwt_server.process_accept] then reads
+     what the client still sends, before it closes the socket. *)
+  let send_close_notify sock =
+    Lwt_ssl.close_notify sock >|= fun (_ : bool) -> ()
+
   let default_ctx = Ssl.create_context Ssl.SSLv23 Ssl.Server_context
   let () = Ssl.disable_protocols default_ctx [ Ssl.SSLv23 ]
 
@@ -131,7 +139,8 @@ module Server = struct
     >>= Conduit_lwt_server.init ?stop (fun (fd, addr) ->
             Lwt.try_bind
               (fun () -> Lwt_ssl.ssl_accept fd ctx)
-              (fun sock -> Lwt.return (chans_of_fd sock))
+              (fun sock ->
+                Lwt.return (chans_of_fd ~shutdown:send_close_notify sock))
               (fun exn -> Lwt_unix.close fd >>= fun () -> Lwt.reraise exn)
             >>= Conduit_lwt_server.process_accept ?timeout (cb addr))
 end

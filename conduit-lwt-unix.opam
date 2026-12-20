@@ -27,6 +27,7 @@ depopts: ["tls-lwt" "lwt_ssl" "launchd"]
 conflicts: [
   "tls-lwt" {< "1.0.0"}
   "ssl" {< "0.5.12"}
+  "lwt_ssl" {< "1.2.0"}
 ]
 build: [
   ["dune" "subst"] {dev}

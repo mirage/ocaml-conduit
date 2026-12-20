@@ -201,9 +201,10 @@ val serve :
     client connection and the associated input {!ic} and output {!oc} channels.
     If the callback raises an exception, it is passed to [on_exn].
 
-    With TLS, after [fn], the client has at most 30 seconds to receive the end
-    of the output: [fn] should flush [oc] if a slower client must get
-    everything. *)
+    With TLS, after [fn], the server reads what the client still sends, until
+    the client closes its side or sends nothing for 5 seconds, and the client
+    has at most 30 seconds in all to receive the end of the output: [fn] should
+    flush [oc] if a slower client must get everything. *)
 
 val set_max_active : int -> unit
 (** [set_max_active nconn] sets the maximum number of active connections

@@ -103,6 +103,34 @@ let unread_answer mode port =
       connect_tls port >>= fun sock ->
       accepted >>= wait_closed >>= fun () -> Lwt_ssl.close sock)
 
+(* What the client read before the connection ended. *)
+let rec read_all sock buffer n =
+  Lwt.try_bind
+    (fun () -> Lwt_ssl.read sock buffer 0 (Bytes.length buffer))
+    (function 0 -> Lwt.return n | k -> read_all sock buffer (n + k))
+    (fun _ -> Lwt.return n)
+
+(* The server answers 1 MB and closes the connection, while the client, which
+   reads late, has sent something that the server did not read: closing the
+   socket at once would reset the connection, and the client would lose the end
+   of the answer. *)
+let late_reader before mode port =
+  let size = 1_000_000 in
+  with_server mode
+    (fun _ic oc -> Lwt_io.write oc (String.make size 'x'))
+    (fun _accepted ->
+      connect_tls port >>= fun sock ->
+      before sock >>= fun () ->
+      Lwt_unix.sleep 1. >>= fun () ->
+      read_all sock (Bytes.create 65_536) 0 >>= fun n ->
+      Lwt_ssl.close sock >>= fun () ->
+      if n = size then Lwt.return_unit
+      else Printf.ksprintf Lwt.fail_with "received %d bytes of %d" n size)
+
+let unread_input =
+  late_reader (fun sock ->
+      Lwt_ssl.write sock (Bytes.of_string "hello") 0 5 >|= fun (_ : int) -> ())
+
 (* The client writes and closes before the server reads. With TLS 1.3, the
    client has then not read the session tickets of the server: if it closed its
    socket at once, the end of the data would be lost. *)
@@ -134,6 +162,7 @@ let tests =
     ("blocked close", blocked_close);
     ("unread answer", unread_answer);
     ("slow reader", slow_reader);
+    ("unread input", unread_input);
   ]
 
 let backends =

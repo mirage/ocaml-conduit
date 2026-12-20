@@ -10,8 +10,10 @@ val process_accept :
   unit Lwt.t
 (** [process_accept ?timeout callback (fd, ic, oc)] runs [callback] on a TLS
     connection, for at most [timeout] seconds (no limit by default), and closes
-    the connection. The peer has at most 30 seconds to receive the end of the
-    output, then [fd] is closed anyway. *)
+    the connection. Before closing, it reads and drops what the peer still
+    sends, until the peer closes its side or sends nothing for 5 seconds. The
+    peer has at most 30 seconds in all to receive the end of the output, then
+    [fd] is closed anyway. *)
 
 val init :
   ?stop:unit Lwt.t ->

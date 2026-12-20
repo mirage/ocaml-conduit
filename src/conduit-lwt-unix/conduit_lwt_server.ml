@@ -31,9 +31,49 @@ let listen ?(backlog = 128) sa =
    needs a limit, as the peer may never read. *)
 let close_timeout = 30.
 
-let close_tls fd channels =
+(* Closing a socket with unread input resets the connection, and the client
+   loses what it has not read yet. So, as nginx does, the server shuts down its
+   side, then reads and drops the input until the client closes its side, or
+   sends nothing for [linger_timeout] seconds. *)
+let linger_timeout = 5.
+
+let rec drop_input fd buffer =
+  Lwt_unix.with_timeout linger_timeout (fun () ->
+      Lwt_unix.read fd buffer 0 (Bytes.length buffer))
+  >>= function
+  | 0 -> Lwt.return_unit
+  | _ ->
+      (* A client that sends fast enough would never let the read wait. *)
+      Lwt.pause () >>= fun () -> drop_input fd buffer
+
+(* [fd] may be closed already: after the time limit, or by tls-lwt when the
+   input was closed first or the session failed. *)
+let linger fd =
+  match Lwt_unix.state fd with
+  | Lwt_unix.Closed | Lwt_unix.Aborted _ -> Lwt.return_unit
+  | Lwt_unix.Opened ->
+      Lwt.catch
+        (fun () ->
+          Lwt_unix.shutdown fd Unix.SHUTDOWN_SEND;
+          drop_input fd (Bytes.create 4096))
+        (function
+          | Lwt_unix.Timeout -> Lwt.return_unit
+          | Unix.Unix_error (error, _, _) ->
+              Log.debug (fun m ->
+                  m "Error while closing a connection: %s"
+                    (Unix.error_message error));
+              Lwt.return_unit
+          | exn -> Lwt.reraise exn)
+
+let close_tls fd (ic, oc) =
   Lwt.finalize
-    (fun () -> Lwt.pick [ close channels; Lwt_unix.sleep close_timeout ])
+    (fun () ->
+      Lwt.pick
+        [
+          ( safe_close oc >>= fun () ->
+            linger fd >>= fun () -> safe_close ic );
+          Lwt_unix.sleep close_timeout;
+        ])
     (fun () ->
       (* The cancelled [close] may not close [fd]: with OpenSSL, it tries to
          end the TLS session again, which blocks again. *)

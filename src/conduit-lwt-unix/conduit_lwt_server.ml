@@ -27,14 +27,28 @@ let listen ?(backlog = 128) sa =
       Lwt_unix.set_close_on_exec fd;
       fd)
 
-let process_accept ?timeout callback (sa, ic, oc) =
-  let c = callback sa ic oc in
+(* Closing a TLS connection flushes the output and ends the TLS session. This
+   needs a limit, as the peer may never read. *)
+let close_timeout = 30.
+
+let close_tls fd channels =
+  Lwt.finalize
+    (fun () -> Lwt.pick [ close channels; Lwt_unix.sleep close_timeout ])
+    (fun () ->
+      (* The cancelled [close] may not close [fd]: with OpenSSL, it tries to
+         end the TLS session again, which blocks again. *)
+      match Lwt_unix.state fd with
+      | Lwt_unix.Closed -> Lwt.return_unit
+      | Lwt_unix.Opened | Lwt_unix.Aborted _ -> Lwt_unix.close fd)
+
+let process_accept ?timeout callback (fd, ic, oc) =
+  let c = callback fd ic oc in
   let events =
     match timeout with
     | None -> [ c ]
     | Some t -> [ c; Lwt_unix.sleep (float_of_int t) ]
   in
-  Lwt.finalize (fun () -> Lwt.pick events) (fun () -> close (ic, oc))
+  Lwt.finalize (fun () -> Lwt.pick events) (fun () -> close_tls fd (ic, oc))
 
 (* File descriptors are a global resource so this has to be a global limit too *)
 let maxactive = ref None

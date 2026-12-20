@@ -1,3 +1,10 @@
+## Unreleased
+
+* conduit-lwt-unix: a TLS server no longer waits forever for the client when
+  closing a connection: it closes the socket after 30 seconds. Breaking:
+  `Conduit_lwt_server.process_accept` now takes the file descriptor of the
+  connection, so that it can close it (#441 @balat)
+
 ## v8.0.0 (2025-02-17)
 
 * Use the defunctorized dns-client-mirage, ca-certs-nss, happy-eyeballs

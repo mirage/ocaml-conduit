@@ -199,7 +199,11 @@ val serve :
     connection will be served in a new lightweight thread that is invoked via
     the [fn] callback. The [fn] callback is passed the {!flow} representing the
     client connection and the associated input {!ic} and output {!oc} channels.
-    If the callback raises an exception, it is passed to [on_exn]. *)
+    If the callback raises an exception, it is passed to [on_exn].
+
+    With TLS, after [fn], the client has at most 30 seconds to receive the end
+    of the output: [fn] should flush [oc] if a slower client must get
+    everything. *)
 
 val set_max_active : int -> unit
 (** [set_max_active nconn] sets the maximum number of active connections

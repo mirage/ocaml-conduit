@@ -357,42 +357,43 @@ let sockaddr_on_tcp_port ctx port =
   | Some (ADDR_INET (a, _)) -> (ADDR_INET (a, port), Ipaddr_unix.of_inet_addr a)
   | None -> (ADDR_INET (inet_addr_any, port), Ipaddr.(V4 V4.any))
 
-let serve_with_openssl ?timeout ?stop ~ctx ~certfile ~keyfile ~pass ~port
-    callback =
+let serve_with_openssl ?timeout ?handshake_timeout ?stop ~ctx ~certfile ~keyfile
+    ~pass ~port callback =
   let sockaddr, _ = sockaddr_on_tcp_port ctx port in
   let password =
     match pass with `No_password -> None | `Password fn -> Some fn
   in
-  Conduit_lwt_unix_ssl.Server.init ?password ~certfile ~keyfile ?timeout ?stop
-    sockaddr (fun addr fd ic oc -> callback (flow_of_fd fd addr) ic oc)
+  Conduit_lwt_unix_ssl.Server.init ?password ~certfile ~keyfile ?timeout
+    ?handshake_timeout ?stop sockaddr (fun addr fd ic oc ->
+      callback (flow_of_fd fd addr) ic oc)
 
-let serve_with_tls_native ?timeout ?stop ~ctx ~certfile ~keyfile ~pass ~port
-    callback =
+let serve_with_tls_native ?timeout ?handshake_timeout ?stop ~ctx ~certfile
+    ~keyfile ~pass ~port callback =
   let sockaddr, _ = sockaddr_on_tcp_port ctx port in
   (match pass with
   | `No_password -> Lwt.return ()
   | `Password _ -> failwith "OCaml-TLS cannot handle encrypted pem files")
   >>= fun () ->
-  Conduit_lwt_tls.Server.init ~certfile ~keyfile ?timeout ?stop sockaddr
-    (fun addr fd ic oc -> callback (flow_of_fd fd addr) ic oc)
+  Conduit_lwt_tls.Server.init ~certfile ~keyfile ?timeout ?handshake_timeout
+    ?stop sockaddr (fun addr fd ic oc -> callback (flow_of_fd fd addr) ic oc)
 
-let serve_with_default_tls ?timeout ?stop ~ctx ~certfile ~keyfile ~pass ~port
-    callback =
+let serve_with_default_tls ?timeout ?handshake_timeout ?stop ~ctx ~certfile
+    ~keyfile ~pass ~port callback =
   match !tls_library with
   | OpenSSL ->
-      serve_with_openssl ?timeout ?stop ~ctx ~certfile ~keyfile ~pass ~port
-        callback
+      serve_with_openssl ?timeout ?handshake_timeout ?stop ~ctx ~certfile
+        ~keyfile ~pass ~port callback
   | Native ->
-      serve_with_tls_native ?timeout ?stop ~ctx ~certfile ~keyfile ~pass ~port
-        callback
+      serve_with_tls_native ?timeout ?handshake_timeout ?stop ~ctx ~certfile
+        ~keyfile ~pass ~port callback
   | No_tls ->
       failwith
         "No SSL or TLS support compiled into Conduit. You must install it \
          through opam with one of these commands: `opam install lwt_ssl` or \
          `opam install tls-lwt`"
 
-let serve ?backlog ?timeout ?stop ~on_exn ~(ctx : ctx) ~(mode : server) callback
-    =
+let serve ?backlog ?timeout ?handshake_timeout ?stop ~on_exn ~(ctx : ctx)
+    ~(mode : server) callback =
   let callback flow ic oc =
     Lwt.catch
       (fun () -> callback flow ic oc)
@@ -412,16 +413,16 @@ let serve ?backlog ?timeout ?stop ~on_exn ~(ctx : ctx) ~(mode : server) callback
       Sockaddr_server.init ~on:(`Sockaddr sockaddr) ?backlog ?timeout ?stop
         callback
   | `TLS (`Crt_file_path certfile, `Key_file_path keyfile, pass, `Port port) ->
-      serve_with_default_tls ?timeout ?stop ~ctx ~certfile ~keyfile ~pass ~port
-        callback
+      serve_with_default_tls ?timeout ?handshake_timeout ?stop ~ctx ~certfile
+        ~keyfile ~pass ~port callback
   | `OpenSSL (`Crt_file_path certfile, `Key_file_path keyfile, pass, `Port port)
     ->
-      serve_with_openssl ?timeout ?stop ~ctx ~certfile ~keyfile ~pass ~port
-        callback
+      serve_with_openssl ?timeout ?handshake_timeout ?stop ~ctx ~certfile
+        ~keyfile ~pass ~port callback
   | `TLS_native
       (`Crt_file_path certfile, `Key_file_path keyfile, pass, `Port port) ->
-      serve_with_tls_native ?timeout ?stop ~ctx ~certfile ~keyfile ~pass ~port
-        callback
+      serve_with_tls_native ?timeout ?handshake_timeout ?stop ~ctx ~certfile
+        ~keyfile ~pass ~port callback
   | `Vchan_direct _ -> failwith "Vchan_direct not implemented"
   | `Vchan_domain_socket _uuid -> failwith "Vchan_domain_socket not implemented"
   | `Launchd name ->

@@ -15,10 +15,12 @@ module Client = struct
 end
 
 module Server = struct
-  let init' ?backlog:_ ?stop:_ ?timeout:_ _tls _sa _callback =
+  let init' ?backlog:_ ?stop:_ ?timeout:_ ?handshake_timeout:_ _tls _sa
+      _callback =
     failwith "Tls not available"
 
-  let init ?backlog:_ ~certfile:_ ~keyfile:_ ?stop:_ ?timeout:_ _sa _callback =
+  let init ?backlog:_ ~certfile:_ ~keyfile:_ ?stop:_ ?timeout:_
+      ?handshake_timeout:_ _sa _callback =
     failwith "Tls not available"
 end
 

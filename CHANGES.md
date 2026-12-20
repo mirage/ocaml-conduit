@@ -1,3 +1,23 @@
+## Unreleased
+
+* conduit-lwt-unix: a TLS server no longer waits forever for the client when
+  closing a connection: it closes the socket after 30 seconds. Breaking:
+  `Conduit_lwt_server.process_accept` now takes the file descriptor of the
+  connection, so that it can close it (#441 @balat)
+* conduit-lwt-unix: before it closes a TLS connection, a server reads and drops
+  what the client still sends, until the client closes its side or sends nothing
+  for 5 seconds, as nginx does. Closing a socket with unread input resets the
+  connection, and the client could lose the end of the answer: this happened
+  with ocaml-tls when the client had sent something that the server did not
+  read. With ocaml-tls, closing the output channel no longer closes the socket,
+  and can fail (#441 @balat)
+* conduit-lwt-unix: with OpenSSL, a TLS server sends its close_notify without
+  waiting for the client's, as with ocaml-tls, nginx and Go. It needs
+  lwt_ssl 1.2.0 or later (#441 @balat)
+* conduit-lwt-unix: limit the duration of the TLS handshake on the server, with
+  the new argument `?handshake_timeout` of `Conduit_lwt_unix.serve`, 30 seconds
+  by default, and the new `Conduit_lwt_server.handshake` (#441 @balat)
+
 ## v8.0.0 (2025-02-17)
 
 * Use the defunctorized dns-client-mirage, ca-certs-nss, happy-eyeballs

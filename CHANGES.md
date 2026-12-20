@@ -1,3 +1,9 @@
+## Unreleased
+
+* conduit-async: with OpenSSL, when the peer closes the connection while data is
+  sent, the writer of the socket no longer raises EPIPE or ECONNRESET to the
+  monitor of the caller, which ended the program (#445 @balat)
+
 ## v8.0.0 (2025-02-17)
 
 * Use the defunctorized dns-client-mirage, ca-certs-nss, happy-eyeballs

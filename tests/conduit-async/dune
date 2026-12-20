@@ -1,5 +1,6 @@
 (executable
  (libraries async core_unix.command_unix conduit-async)
+ (modules ssl_echo)
  (name ssl_echo))
 
 (rule
@@ -9,3 +10,26 @@
  (package conduit-async)
  (action
   (run echo skip)))
+
+(executable
+ (name ssl_peer_reset)
+ (modules ssl_peer_reset)
+ (libraries
+  async
+  conduit-async
+  core
+  ipaddr
+  threads.posix
+  unix
+  (select
+   ssl_peer_reset.ml
+   from
+   (async_ssl ssl -> ssl_peer_reset.real.ml)
+   (-> ssl_peer_reset.dummy.ml))))
+
+(rule
+ (alias runtest)
+ (package conduit-async)
+ (deps server.pem server.key)
+ (action
+  (run ./ssl_peer_reset.exe)))

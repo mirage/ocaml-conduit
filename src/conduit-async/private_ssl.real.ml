@@ -8,6 +8,22 @@ let verify_certificate connection =
   | Some (Error _) -> return false
   | Some (Ok _) -> return true
 
+(* async_ssl only uses the hostname for SNI: it validates the certificate chain,
+   but not that the certificate was issued for the host we asked for. *)
+let verify_hostname ~hostname connection =
+  return
+    (Result.is_ok
+       (Ssl.Connection.check_peer_certificate_host connection hostname))
+
+(* async_ssl verifies the peer by default. A caller that turned this off does
+   not want the name to be checked either. *)
+let verifies_peer = function
+  | None -> true
+  | Some modes ->
+      List.exists modes ~f:(function
+        | Verify_mode.Verify_peer -> true
+        | _ -> false)
+
 let teardown_connection r w =
   Writer.close ~force_close:(Clock.after (sec 30.)) w >>= fun () ->
   Reader.close r
@@ -174,7 +190,11 @@ module V2 = struct
       let app_to_ssl, app_wr = Pipe.create () in
       let app_rd, ssl_to_app = Pipe.create () in
       let verify_connection =
-        match verify with None -> Fn.const (return true) | Some f -> f
+        match (verify, hostname) with
+        | Some f, _ -> f
+        | None, Some hostname when verifies_peer verify_modes ->
+            verify_hostname ~hostname
+        | None, _ -> Fn.const (return true)
       in
       Ssl.client ?version ?options ?name ?hostname ?allowed_ciphers ?ca_file
         ?ca_path ?crt_file ?key_file ?session ?verify_modes ~app_to_ssl

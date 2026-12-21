@@ -117,6 +117,15 @@ module type V2 = sig
         ?verify:(ssl_conn -> bool Deferred.t) ->
         unit ->
         t
+      (** [hostname] is the name of the server: it is sent with SNI, and a
+          client checks that the certificate of the server was issued for it.
+          Without [hostname], only the certificate chain is validated: any host
+          with a certificate from a trusted authority is accepted.
+
+          [verify] replaces the check of the name, and decides alone whether the
+          connection is accepted once the chain is valid:
+          [~verify:(fun _ -> return true)] accepts any name. The name is not
+          checked either when [verify_modes] is given without [Verify_peer]. *)
     end
   end
 
@@ -193,6 +202,15 @@ module type V3 = sig
         ?verify:(ssl_conn -> bool Deferred.t) ->
         unit ->
         t
+      (** [hostname] is the name of the server: it is sent with SNI, and a
+          client checks that the certificate of the server was issued for it.
+          Without [hostname], only the certificate chain is validated: any host
+          with a certificate from a trusted authority is accepted.
+
+          [verify] replaces the check of the name, and decides alone whether the
+          connection is accepted once the chain is valid:
+          [~verify:(fun _ -> return true)] accepts any name. The name is not
+          checked either when [verify_modes] is given without [Verify_peer]. *)
     end
   end
 

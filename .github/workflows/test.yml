@@ -1,18 +1,96 @@
 name: Conduit
-on: [push, pull_request]
+
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'pull_request' || github.sha }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
 jobs:
-  tests:
-    name: Tests
+  build-test-lwt:
+    name: Lwt and Mirage
+    if: github.event.pull_request.draft == false
     strategy:
       matrix:
-        os: [ubuntu-latest, macos-latest]
-        ocaml-compiler: ["4.13", "4.14", "5.2"]
+        os:
+          - ubuntu-latest
+          - macos-latest
+        ocaml-compiler:
+          - "4.14"
+          - "5"
+        local-packages:
+          - |
+            *.opam
+            !conduit-async.opam
+
     runs-on: ${{ matrix.os }}
+
+    env:
+      PACKAGES: conduit,conduit-lwt,conduit-lwt-unix,conduit-mirage
+
     steps:
-      - uses: actions/checkout@v4
-      - uses: ocaml/setup-ocaml@v3
+      - name: Checkout tree
+        uses: actions/checkout@v5
+
+      - name: Set-up OCaml ${{ matrix.ocaml-compiler }}
+        uses: ocaml/setup-ocaml@v3
         with:
           ocaml-compiler: ${{ matrix.ocaml-compiler }}
-      - run: opam install . --deps-only --with-test
-      - run: opam exec -- dune build
-      - run: opam exec -- dune runtest
+          dune-cache: true
+          opam-local-packages: ${{ matrix.local-packages }}
+
+      - run: echo "PKG_CONFIG_PATH=$(brew --prefix openssl)/lib/pkgconfig" >>"$GITHUB_ENV"
+        if: ${{ matrix.os == 'macos-latest' }}
+
+      - run: opam install --with-test --deps-only conduit conduit-lwt conduit-lwt-unix conduit-mirage
+      # The TLS tests are skipped without these optional dependencies
+      - run: opam install lwt_ssl tls-lwt
+      - run: opam exec -- dune build --only-packages "$PACKAGES" @install
+      - run: opam exec -- dune build --only-packages "$PACKAGES" @runtest
+
+  build-test-async:
+    name: Async
+    if: github.event.pull_request.draft == false
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-latest
+          - macos-latest
+        ocaml-compiler:
+          - "5.2"
+        local-packages:
+          - |
+            conduit.opam
+            conduit-async.opam
+
+    runs-on: ${{ matrix.os }}
+
+    env:
+      PACKAGES: conduit,conduit-async
+
+    steps:
+      - name: Checkout tree
+        uses: actions/checkout@v5
+
+      - name: Set-up OCaml ${{ matrix.ocaml-compiler }}
+        uses: ocaml/setup-ocaml@v3
+        with:
+          ocaml-compiler: ${{ matrix.ocaml-compiler }}
+          dune-cache: true
+          opam-local-packages: ${{ matrix.local-packages }}
+
+      - run: echo "PKG_CONFIG_PATH=$(brew --prefix openssl)/lib/pkgconfig" >>"$GITHUB_ENV"
+        if: ${{ matrix.os == 'macos-latest' }}
+
+      - run: opam install --with-test --deps-only conduit conduit-async
+      # The TLS tests are skipped without this optional dependency
+      - run: opam install async_ssl
+      - run: opam exec -- dune build --only-packages "$PACKAGES" @install
+      - run: opam exec -- dune build --only-packages "$PACKAGES" @runtest

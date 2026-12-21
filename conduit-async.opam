@@ -22,7 +22,7 @@ depends: [
 ]
 depopts: ["async_ssl"]
 conflicts: [
-  "async_ssl" {< "v0.9.0"}
+  "async_ssl" {< "v0.17.0"}
 ]
 build: [
   ["dune" "subst"] {dev}

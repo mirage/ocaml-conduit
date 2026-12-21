@@ -37,7 +37,7 @@ let resolve_uri ?(options = []) uri =
       match (Uri.scheme uri, ai_addr) with
       | _, ADDR_UNIX _ -> invalid_arg "uri must resolve to inet address"
       | Some s, ADDR_INET (h, p) when mem_scheme s ->
-          return (OpenSSL (`Inet (h, p), Ssl.Config.create ()))
+          return (OpenSSL (`Inet (h, p), Ssl.Config.create ~hostname:host ()))
       | _, ADDR_INET (h, p) -> return (Inet (`Inet (h, p))))
 
 let connect (type a) ?interrupt (addr : a addr) :

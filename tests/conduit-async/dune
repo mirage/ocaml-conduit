@@ -33,3 +33,24 @@
  (deps server.pem server.key)
  (action
   (run ./ssl_peer_reset.exe)))
+
+(executable
+ (name ssl_verify_hostname)
+ (modules ssl_verify_hostname)
+ (libraries
+  async
+  conduit-async
+  core
+  ipaddr
+  (select
+   ssl_verify_hostname.ml
+   from
+   (async_ssl -> ssl_verify_hostname.real.ml)
+   (-> ssl_verify_hostname.dummy.ml))))
+
+(rule
+ (alias runtest)
+ (package conduit-async)
+ (deps localhost.pem localhost.key)
+ (action
+  (run ./ssl_verify_hostname.exe)))

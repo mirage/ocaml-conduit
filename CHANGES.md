@@ -20,6 +20,12 @@
 * conduit-lwt-unix: limit the duration of the TLS handshake on the server, with
   the new argument `?handshake_timeout` of `Conduit_lwt_unix.serve`, 30 seconds
   by default, and the new `Conduit_lwt_server.handshake` (#441 @balat)
+* conduit-async: a TLS client now checks that the certificate of the server was
+  issued for the `hostname` of its `V2.Ssl.Config.t`. The name was only sent
+  with SNI, so a certificate from a trusted authority for any other host was
+  accepted. `V3.resolve_uri` now sets the hostname from the URI. Pass `~verify`
+  to check the connection differently. This needs async_ssl v0.17.0 or later
+  (@avsm)
 
 ## v8.0.0 (2025-02-17)
 

@@ -10,9 +10,13 @@ let server () =
   Conduit_async.V2.serve ~on_handler_error:`Ignore
     (`OpenSSL (`Crt_file_path "localhost.pem", `Key_file_path "localhost.key"))
     Tcp.Where_to_listen.of_port_chosen_by_os
-    (fun _address _reader writer ->
+    (fun _address reader writer ->
       Writer.write_line writer "ok";
-      Writer.flushed writer)
+      Writer.flushed writer >>= fun () ->
+      (* The server closes the connection when this returns, and the answer can
+         be lost if it is still in the pipes of async_ssl: wait for the client
+         to close first. *)
+      Clock.with_timeout (sec 5.) (Reader.drain reader) >>| fun _ -> ())
   >>| Tcp.Server.listening_on
 
 let connect port config =

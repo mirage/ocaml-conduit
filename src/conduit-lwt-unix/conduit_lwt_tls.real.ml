@@ -53,25 +53,43 @@ module Client = struct
     Tls_lwt.of_t t
 end
 
+(* As with OpenSSL, closing [oc] ends the TLS session, and closing [ic] closes
+   the socket, so that the server can read the input in between. tls-lwt still
+   closes the socket with [oc] when the input was closed first, or when the
+   session failed. *)
+let server_channels t =
+  let ic =
+    Lwt_io.make ~mode:Lwt_io.input
+      ~close:(fun () -> Tls_lwt.Unix.close t)
+      (Tls_lwt.Unix.read_bytes t)
+  in
+  let oc =
+    Lwt_io.make ~mode:Lwt_io.output
+      ~close:(fun () -> Tls_lwt.Unix.shutdown t `write)
+      (fun buffer offset length ->
+        Tls_lwt.Unix.write_bytes t buffer offset length >|= fun () -> length)
+  in
+  (ic, oc)
+
 module Server = struct
-  let init' ?backlog ?stop ?timeout tls sa callback =
+  let init' ?backlog ?stop ?timeout ?handshake_timeout tls sa callback =
     sa
     |> Conduit_lwt_server.listen ?backlog
     >>= Conduit_lwt_server.init ?stop (fun (fd, addr) ->
-            Lwt.try_bind
-              (fun () -> Tls_lwt.Unix.server_of_fd tls fd)
-              (fun t ->
-                let ic, oc = Tls_lwt.of_t t in
-                Lwt.return (fd, ic, oc))
-              (fun exn -> Lwt_unix.close fd >>= fun () -> Lwt.reraise exn)
+            Conduit_lwt_server.handshake ?handshake_timeout fd (fun () ->
+                Tls_lwt.Unix.server_of_fd tls fd >|= fun t ->
+                let ic, oc = server_channels t in
+                (fd, ic, oc))
             >>= Conduit_lwt_server.process_accept ?timeout (callback addr))
 
-  let init ?backlog ~certfile ~keyfile ?stop ?timeout sa callback =
+  let init ?backlog ~certfile ~keyfile ?stop ?timeout ?handshake_timeout sa
+      callback =
     X509_lwt.private_of_pems ~cert:certfile ~priv_key:keyfile
     >>= fun certificate ->
     match Tls.Config.server ~certificates:(`Single certificate) () with
     | Error (`Msg msg) -> failwith ("tls configuration problem: " ^ msg)
-    | Ok config -> init' ?backlog ?stop ?timeout config sa callback
+    | Ok config ->
+        init' ?backlog ?stop ?timeout ?handshake_timeout config sa callback
 end
 
 let available = true

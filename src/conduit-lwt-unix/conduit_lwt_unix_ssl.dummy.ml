@@ -34,7 +34,7 @@ module Server = struct
   let default_ctx = `Ssl_not_available
 
   let init ?(ctx = default_ctx) ?backlog:_ ?password:_ ~certfile:_ ~keyfile:_
-      ?stop:_ ?timeout:_ _sa _cb =
+      ?stop:_ ?timeout:_ ?handshake_timeout:_ _sa _cb =
     ignore ctx;
     failwith "Ssl not available"
 end

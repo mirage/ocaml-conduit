@@ -1,5 +1,6 @@
 (executables
  (libraries lwt_ssl ssl conduit-lwt-unix lwt_log)
+ (modules cdtest cdtest_tls exit_test tls_over_tls)
  (names cdtest cdtest_tls exit_test tls_over_tls))
 
 (rule
@@ -8,3 +9,10 @@
  (package conduit-lwt-unix)
  (action
   (run echo skip)))
+
+(test
+ (name tls_server)
+ (modules tls_server)
+ (package conduit-lwt-unix)
+ (deps tls_server.pem tls_server.key)
+ (libraries conduit-lwt-unix lwt.unix lwt_ssl ssl))
